@@ -25,10 +25,14 @@
   <form id="consulta">
     <label for="url">URL da API</label>
     <div class="controls">
-      <input type="url" id="url" placeholder="https://exemplo.trycloudflare.com" required spellcheck="false" autocomplete="off" aria-describedby="instrucao">
+      <input type="url" id="url" value="https://act-icq-log-marijuana.trycloudflare.com" placeholder="https://exemplo.trycloudflare.com" required spellcheck="false" autocomplete="off" aria-describedby="instrucao">
       <button>Consultar unidades</button>
     </div>
-    <small id="instrucao">Cole o endereço HTTPS exibido pelo cloudflared.</small>
+    <small id="instrucao">Se o túnel mudar, atualize este endereço com o que o cloudflared exibir.</small>
+    <p>
+      <label for="busca">Buscar por código, nome ou bloco</label>
+      <input type="search" id="busca" placeholder="Ex.: biblioteca ou Bloco A" style="width: 100%">
+    </p>
   </form>
   <p id="status" role="status"></p>
   <div class="data">
@@ -45,9 +49,37 @@
   const tabela = document.querySelector('#unidades');
   const corpo = tabela.tBodies[0];
   const botao = form.querySelector('button');
+  const busca = document.querySelector('#busca');
+  let unidadesCarregadas = [];
+
+  function normalizar(valor) {
+    return String(valor).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  }
+
+  function mostrarUnidades() {
+    const termo = normalizar(busca.value);
+    const encontradas = unidadesCarregadas.filter(unidade =>
+      ['codigo', 'nome', 'bloco'].some(campo => normalizar(unidade[campo]).includes(termo))
+    );
+    corpo.replaceChildren();
+    for (const unidade of encontradas) {
+      const linha = corpo.insertRow();
+      for (const campo of ['id', 'codigo', 'nome', 'bloco']) {
+        linha.insertCell().textContent = unidade[campo];
+      }
+    }
+    tabela.hidden = encontradas.length === 0;
+    status.textContent = encontradas.length === 1 ? '1 unidade encontrada.' :
+      encontradas.length + ' unidades encontradas.';
+  }
+
+  busca.addEventListener('input', () => {
+    if (unidadesCarregadas.length > 0) mostrarUnidades();
+  });
 
   form.addEventListener('submit', async (evento) => {
     evento.preventDefault();
+    unidadesCarregadas = [];
     tabela.hidden = true;
     corpo.replaceChildren();
     const url = new URL(campo.value.trim());
@@ -72,15 +104,8 @@
         !unidade || !['id', 'codigo', 'nome', 'bloco'].every(campo => Object.hasOwn(unidade, campo)))) {
         throw new Error('Resposta inesperada da API');
       }
-      for (const unidade of unidades) {
-        const linha = corpo.insertRow();
-        for (const campo of ['id', 'codigo', 'nome', 'bloco']) {
-          linha.insertCell().textContent = unidade[campo];
-        }
-      }
-      tabela.hidden = unidades.length === 0;
-      status.textContent = unidades.length === 1 ? '1 unidade encontrada.' :
-        unidades.length + ' unidades encontradas.';
+      unidadesCarregadas = unidades;
+      mostrarUnidades();
     } catch (erro) {
       const detalhe = erro.name === 'AbortError' ? 'Tempo limite excedido.' : erro.message + '.';
       status.textContent = 'Falha na consulta. ' + detalhe + ' Confira a URL, a API local e o túnel.';
